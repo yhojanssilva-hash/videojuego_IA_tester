@@ -586,6 +586,31 @@
             height: 100%
         }
 
+        #mute-btn {
+            position: absolute;
+            bottom: 196px;
+            right: 20px;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--panel);
+            color: var(--cyan);
+            font-size: 15px;
+            cursor: pointer;
+            z-index: 9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(10px);
+            transition: all .15s
+        }
+
+        #mute-btn:hover {
+            border-color: var(--cyan);
+            transform: scale(1.08)
+        }
+
         .tree-card {
             border: 1px solid var(--line);
             border-radius: 4px;
@@ -950,6 +975,7 @@
         </div>
 
         <div id="radar-container"><canvas id="radar"></canvas></div>
+        <button id="mute-btn" title="Silenciar (V)" onclick="toggleMute()">🔊</button>
 
         <div id="shop-modal" style="display:none">
             <div class="modal-content">
@@ -1135,6 +1161,68 @@
         function resizeCanvas() { canvas.width = innerWidth; canvas.height = innerHeight; radarCanvas.width = 170; radarCanvas.height = 170; }
         resizeCanvas(); addEventListener('resize', resizeCanvas);
 
+        /* ===================== MOTOR DE SONIDO (SINTETIZADO, SIN ARCHIVOS) ===================== */
+        const SFX = (() => {
+            let ctx = null, master = null, muted = localStorage.getItem('bn_muted') === '1';
+            function ensure() {
+                if (!ctx) {
+                    ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.32; master.connect(ctx.destination);
+                }
+                if (ctx.state === 'suspended') ctx.resume();
+                return ctx;
+            }
+            function tone(freq, dur, type, vol, slideTo) {
+                const c = ensure(), t0 = c.currentTime;
+                const osc = c.createOscillator(), g = c.createGain();
+                osc.type = type || 'square'; osc.frequency.setValueAtTime(freq, t0);
+                if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t0 + dur);
+                g.gain.setValueAtTime(vol || 0.2, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                osc.connect(g); g.connect(master); osc.start(t0); osc.stop(t0 + dur + 0.03);
+            }
+            function noise(dur, vol, filterFreq) {
+                const c = ensure(), t0 = c.currentTime, n = Math.floor(c.sampleRate * dur);
+                const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+                for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+                const src = c.createBufferSource(); src.buffer = buf;
+                const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filterFreq || 1500;
+                const g = c.createGain(); g.gain.setValueAtTime(vol || 0.2, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                src.connect(f); f.connect(g); g.connect(master); src.start(t0);
+            }
+            return {
+                shoot(w) {
+                    if (w === 1) tone(620, 0.06, 'square', 0.16, 300);
+                    else if (w === 2) tone(500, 0.05, 'square', 0.11, 240);
+                    else if (w === 3) tone(950, 0.08, 'sawtooth', 0.14, 220);
+                    else if (w === 4) noise(0.1, 0.18, 2200);
+                    else if (w === 5) tone(140, 0.3, 'sine', 0.24, 55);
+                    else if (w === 6) tone(760, 0.12, 'sine', 0.18, 1300);
+                    else tone(90, 0.4, 'sine', 0.28, 28);
+                },
+                hit() { tone(180, 0.05, 'square', 0.08, 80); },
+                explosion(big) { noise(big ? 0.6 : 0.28, big ? 0.45 : 0.26, big ? 650 : 1300); if (big) tone(70, 0.5, 'sine', 0.3, 28); },
+                playerHurt() { tone(140, 0.18, 'sawtooth', 0.28, 55); },
+                shieldHit() { tone(700, 0.08, 'sine', 0.16, 300); },
+                powerup() { tone(520, 0.08, 'sine', 0.18, 1100); setTimeout(() => tone(940, 0.1, 'sine', 0.18), 80); },
+                frenzy() { tone(300, 0.4, 'sawtooth', 0.26, 1000); },
+                waveStart() { tone(440, 0.15, 'triangle', 0.18, 660); },
+                bossWave() { tone(90, 0.6, 'sawtooth', 0.32, 45); setTimeout(() => tone(90, 0.6, 'sawtooth', 0.32, 45), 320); },
+                shopOpen() { tone(700, 0.1, 'sine', 0.14, 900); },
+                gameOver() { tone(320, 0.8, 'sawtooth', 0.28, 45); },
+                click() { tone(800, 0.04, 'square', 0.1); },
+                skill() { tone(600, 0.15, 'sine', 0.2, 1000); },
+                coin() { tone(950, 0.05, 'sine', 0.12, 1400); },
+                toggleMute() { muted = !muted; localStorage.setItem('bn_muted', muted ? '1' : '0'); if (master) master.gain.value = muted ? 0 : 0.32; return muted; },
+                isMuted() { return muted; },
+                unlock() { ensure(); }
+            };
+        })();
+        function toggleMute() { const m = SFX.toggleMute(); $('mute-btn').innerText = m ? '🔇' : '🔊'; }
+        if (SFX.isMuted()) $('mute-btn').innerText = '🔇';
+        addEventListener('pointerdown', () => SFX.unlock(), { once: true });
+        addEventListener('keydown', () => SFX.unlock(), { once: true });
+        document.addEventListener('click', e => { if (e.target.closest('.shop-btn,.action-btn,.weapon-btn,.tester-btn,.raid-btn,.sh-tab')) SFX.click(); });
+
         /* ===================== ESTADO DEL JUEGO ===================== */
         const MAX_CANNONS = 3;
         let keys = {}, mousePos = { x: 0, y: 0 }, isShooting = false;
@@ -1271,7 +1359,7 @@
             }
         }, 1000);
 
-        function triggerShenlongRaidAlert() { $('raid-alert-modal').classList.add('active'); setTimeout(declineRaid, 25000); }
+        function triggerShenlongRaidAlert() { SFX.bossWave(); $('raid-alert-modal').classList.add('active'); setTimeout(declineRaid, 25000); }
         function acceptRaid() { $('raid-alert-modal').classList.remove('active'); jumpToBossWave(90); }
         function declineRaid() { $('raid-alert-modal').classList.remove('active'); }
 
@@ -1289,6 +1377,7 @@
             if (fk) { e.preventDefault(); jumpToBossWave(fk); }
             if (e.code === 'F9') { e.preventDefault(); triggerShenlongRaidAlert(); }
             if (e.code === 'KeyM') addCheatGold();
+            if (e.code === 'KeyV') toggleMute();
         });
         addEventListener('keyup', e => keys[e.code] = false);
         addEventListener('mousemove', e => { mousePos.x = e.clientX; mousePos.y = e.clientY; });
@@ -1340,7 +1429,7 @@
         function triggerSiphon() {
             const boss = enemies.find(e => e.type.startsWith('boss_'));
             if (!siphonReady || !boss) return;
-            siphonReady = false;
+            SFX.skill(); siphonReady = false;
             siphonTimer = Math.max(5, siphonCooldown - rebirthUpgrades.trunkSiphon * 3);
             $('siphon-cd').style.height = '100%';
             const stolen = boss.maxHealth * 0.05;
@@ -1354,7 +1443,7 @@
 
         function triggerShockwave() {
             if (!isShockwaveReady) return;
-            isShockwaveReady = false; shockwaveKills = 0;
+            SFX.skill(); isShockwaveReady = false; shockwaveKills = 0;
             $('shockwave-cd').style.height = '100%';
             triggerScreenShake(0.3);
             activeShockwaves.push({ x: player.x, y: player.y, radius: player.radius, maxRadius: 380, speed: 600 });
@@ -1373,7 +1462,7 @@
         }
 
         function triggerSpecialSkill() {
-            skillReady = false; skillTimer = skillCooldown;
+            SFX.skill(); skillReady = false; skillTimer = skillCooldown;
             for (let i = 0; i < 30; i++) {
                 const a = Math.PI * 2 / 30 * i;
                 playerBullets.push({ x: player.x, y: player.y, dx: Math.cos(a) * 12, dy: Math.sin(a) * 12, radius: 6, damage: player.damage * 2.5, color: '#38BDF8', piercing: true });
@@ -1381,11 +1470,11 @@
             for (let i = 0; i < 35; i++) particles.push(new Particle(player.x, player.y, '#38BDF8'));
         }
 
-        function dropMine() { mineReady = false; mineTimer = mineCooldown; mines.push({ x: player.x, y: player.y, radius: 12, triggerRadius: 65, damage: 140 + wave * 18 }); }
+        function dropMine() { SFX.skill(); mineReady = false; mineTimer = mineCooldown; mines.push({ x: player.x, y: player.y, radius: 12, triggerRadius: 65, damage: 140 + wave * 18 }); }
 
         function deployTurret() {
             if (turrets.length >= maxTurretsAllowed) return;
-            turretReady = false; turretTimer = turretCooldown;
+            SFX.skill(); turretReady = false; turretTimer = turretCooldown;
             turrets.push({ x: player.x, y: player.y, radius: 16, damage: 22 + wave * 4, fireRate: 250, lastShot: Date.now(), life: 14 });
         }
 
@@ -1420,7 +1509,7 @@
 
         /* ===================== FRENESÍ & POWER-UPS ===================== */
         function triggerFrenzy() {
-            isFrenzyActive = true; frenzyTimer = FRENZY_DURATION; killsForFrenzy = 0; enemyBullets = [];
+            SFX.frenzy(); isFrenzyActive = true; frenzyTimer = FRENZY_DURATION; killsForFrenzy = 0; enemyBullets = [];
             $('frenzy-banner').classList.add('active');
             for (let i = 0; i < 50; i++) particles.push(new Particle(player.x, player.y, 'hsl(' + Math.random() * 360 + ',100%,55%)'));
         }
@@ -1509,6 +1598,7 @@
 
             if (now - player.lastShot < (isFrenzyActive ? 50 : fr)) return;
             player.lastShot = now;
+            SFX.shoot(currentWeapon);
 
             const camX = player.x - canvas.width / 2, camY = player.y - canvas.height / 2;
             const tx = mousePos.x + camX, ty = mousePos.y + camY;
@@ -1634,8 +1724,8 @@
         function damagePlayer(dmg) {
             if (iFrameTimer > 0) return;
             iFrameTimer = 0.8; player.lastDamageTime = Date.now();
-            if (player.shield > 0) { player.shield -= dmg; if (player.shield < 0) { player.health += player.shield; player.shield = 0; } }
-            else player.health -= dmg;
+            if (player.shield > 0) { SFX.shieldHit(); player.shield -= dmg; if (player.shield < 0) { player.health += player.shield; player.shield = 0; } }
+            else { SFX.playerHurt(); player.health -= dmg; }
             updateHUD();
             if (player.health <= 0) endGame();
         }
@@ -1653,6 +1743,7 @@
                 setBiome('base');
             }
             checkHighScore(); updateHUD();
+            if (wave % 10 === 0) SFX.bossWave(); else SFX.waveStart();
         }
 
         /* ===================== INTERFAZ DE USUARIO (HUD) ===================== */
@@ -1764,7 +1855,7 @@
             for (let i = powerUps.length - 1; i >= 0; i--) {
                 const pu = powerUps[i];
                 if (Math.hypot(player.x - pu.x, player.y - pu.y) < player.radius + pu.radius) {
-                    activePowerUp = pu.type; powerUpTimer = 5;
+                    SFX.powerup(); activePowerUp = pu.type; powerUpTimer = 5;
                     const b = $('powerup-banner');
                     if (pu.type === 'freeze') b.innerText = '🧊 ¡CONGELACIÓN ENEMIGA ACTIVADA!';
                     if (pu.type === 'magnet') { b.innerText = '🧲 ¡IMÁN DE CRÉDITOS ACTIVADO!'; gold += 100; updateHUD(); }
@@ -1843,6 +1934,7 @@
                         const b = arr[bi];
                         if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + b.radius) {
                             if (!e.isShielded) { e.health -= b.damage; if (arr === playerBullets) applyElementalEffect(e); }
+                            if (Math.random() < 0.12) SFX.hit();
                             if (Math.random() < 0.5) particles.push(new Particle(b.x, b.y, e.isShielded ? '#38bdf8' : (col || e.color)));
                             if (!b.piercing) arr.splice(bi, 1);
                             if (e.health <= 0) { onEnemyKilled(e); return; }
@@ -1864,7 +1956,7 @@
                 triggerScreenShake(0.5); for (let i = 0; i < 40; i++) particles.push(new Particle(e.x, e.y, '#f59e0b'));
                 return;
             }
-            e._dying = true; enemiesAlive--; gold += e.goldValue;
+            SFX.explosion(e.radius > 80); e._dying = true; enemiesAlive--; gold += e.goldValue;
             droppedCoins.push({ x: e.x, y: e.y, val: Math.floor(e.goldValue * 0.4) });
             if (!isShockwaveReady && ++shockwaveKills >= SHOCKWAVE_MAX_KILLS) { isShockwaveReady = true; $('shockwave-cd').style.height = '0%'; }
             if (!isFrenzyActive && ++killsForFrenzy >= getRequiredKills()) triggerFrenzy();
@@ -1887,7 +1979,7 @@
         function confirmRebirthAndStart() { rebirthCount++; wave = 1; $('rebirth-modal').style.display = 'none'; applyRebirthPermanentStats(); startWave(); }
 
         function openShop() {
-            inShop = true; updateAdvisorText();
+            SFX.shopOpen(); inShop = true; updateAdvisorText();
             $('shop-gold').innerText = 'Créditos: $' + gold;
             $('shop-modal').style.display = 'flex';
             shopTab(shopTabIdx); updateShopButtons();
@@ -1972,7 +2064,7 @@
         function startNextWave() { inShop = false; $('shop-modal').style.display = 'none'; wave++; startWave(); }
 
         function endGame() {
-            gameOver = true; checkHighScore();
+            SFX.gameOver(); gameOver = true; checkHighScore();
             $('final-stats').innerText = 'Sobreviviste hasta la Oleada ' + wave + ' con ' + (selectedSubclass || selectedTankClass || chassisNames[chassisLevel - 1]);
             $('game-over-modal').style.display = 'flex';
         }
