@@ -52,7 +52,21 @@
         #game-container {
             position: relative;
             width: 100vw;
-            height: 100vh
+            height: 100vh;
+            background:
+                radial-gradient(ellipse 60% 40% at 20% 15%, rgba(59, 227, 255, .06), transparent 60%),
+                radial-gradient(ellipse 50% 35% at 85% 80%, rgba(176, 123, 255, .05), transparent 60%);
+            animation: bgDrift 30s ease-in-out infinite alternate
+        }
+
+        @keyframes bgDrift {
+            0% {
+                background-position: 0% 0%, 0% 0%
+            }
+
+            100% {
+                background-position: 4% 3%, -3% -4%
+            }
         }
 
         canvas {
@@ -860,11 +874,8 @@
                 <h2 style="color:#3be3ff;font-size:26px">🐉 BLOCKNITE 2D</h2>
                 <p style="color:#8da0c4;font-size:14px;margin:10px 0">Crea una sala o únete con un código PeerJS para
                     derrotar a Super Shenron junto a tus aliados.</p>
-                <button class="action-btn" onclick="createMultiplayerRoom()">CREAR SALA NUEVA</button>
                 <div style="margin:14px 0;color:#64748b">— O —</div>
-                <input type="text" id="room-code-input" class="mp-input" placeholder="CÓDIGO DE SALA" maxlength="6"><br>
-                <button class="action-btn" style="background:#3be3ff" onclick="joinMultiplayerRoom()">UNIRSE A
-                    SALA</button>
+                    </button>
                 <button class="action-btn"
                     style="background:transparent;border:1px solid #64748b;color:#8da0c4;margin-top:18px"
                     onclick="startSinglePlayer()">JUGAR EN SOLITARIO</button>
@@ -1725,7 +1736,7 @@
             if (iFrameTimer > 0) return;
             iFrameTimer = 0.8; player.lastDamageTime = Date.now();
             if (player.shield > 0) { SFX.shieldHit(); player.shield -= dmg; if (player.shield < 0) { player.health += player.shield; player.shield = 0; } }
-            else { SFX.playerHurt(); player.health -= dmg; }
+            else { SFX.playerHurt(); player.health -= dmg; damageFlash = 1; }
             updateHUD();
             if (player.health <= 0) endGame();
         }
@@ -1805,7 +1816,11 @@
             let mx = 0, my = 0;
             if (keys.KeyW || keys.ArrowUp) my--; if (keys.KeyS || keys.ArrowDown) my++;
             if (keys.KeyA || keys.ArrowLeft) mx--; if (keys.KeyD || keys.ArrowRight) mx++;
-            if (mx || my) { const l = Math.hypot(mx, my); player.x += mx / l * ms * dt * 60; player.y += my / l * ms * dt * 60; }
+            if (mx || my) {
+                const l = Math.hypot(mx, my); player.x += mx / l * ms * dt * 60; player.y += my / l * ms * dt * 60;
+                if ((trailTick += dt) > 0.035) { trailTick = 0; particles.push(new Particle(player.x, player.y, 'rgba(59,227,255,.5)', { radius: 2.5 + Math.random() * 2, dx: 0, dy: 0, decay: 0.045 })); }
+            }
+            if (damageFlash > 0) damageFlash -= dt * 2.2;
             if (isShooting) shoot();
 
             // Spawning continuo de la oleada actual
@@ -2410,6 +2425,7 @@
         }
 
         let fpsN = 0, fpsT = performance.now(), radarTick = 0, vigGrad = null, vigW = 0, vigH = 0;
+        let damageFlash = 0, trailTick = 0;
         addEventListener('resize', () => { vigGrad = null; });
 
         function drawEnemyBody(e, x, y) {
@@ -2488,6 +2504,7 @@
             c.globalAlpha = 1;
             if (!vigGrad || vigW !== W || vigH !== H) { vigW = W; vigH = H; vigGrad = c.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, Math.max(W, H) * 0.8); vigGrad.addColorStop(0, 'rgba(0,0,0,0)'); vigGrad.addColorStop(1, 'rgba(0,0,0,.55)'); }
             c.fillStyle = vigGrad; c.fillRect(-20, -20, W + 40, H + 40);
+            if (damageFlash > 0) { c.fillStyle = 'rgba(255,30,60,' + (damageFlash * 0.35) + ')'; c.fillRect(-20, -20, W + 40, H + 40); }
             c.restore();
             if ((radarTick++ & 1) === 0) drawRadar();
         }
@@ -2504,6 +2521,10 @@
             }
             rctx.fillStyle = '#35f2a0';
             for (const id in otherPlayers) { const p = otherPlayers[id], dx = (p.x - player.x) * k, dy = (p.y - player.y) * k; if (dx * dx + dy * dy < (ctr - 6) * (ctr - 6)) rctx.fillRect(ctr + dx - 3, ctr + dy - 3, 6, 6); }
+            const sweepA = (Date.now() / 1400) % (Math.PI * 2);
+            const sg = rctx.createLinearGradient(ctr, ctr, ctr + Math.cos(sweepA) * ctr, ctr + Math.sin(sweepA) * ctr);
+            sg.addColorStop(0, 'rgba(59,227,255,.35)'); sg.addColorStop(1, 'rgba(59,227,255,0)');
+            rctx.strokeStyle = sg; rctx.lineWidth = 2; rctx.beginPath(); rctx.moveTo(ctr, ctr); rctx.lineTo(ctr + Math.cos(sweepA) * ctr, ctr + Math.sin(sweepA) * ctr); rctx.stroke();
         }
 
         function loop(now) {
