@@ -1049,6 +1049,15 @@
                                         class="cc" id="cost-supreme">$1500</span></button>
                             </div>
                         </div>
+                        <div id="transcend-section" style="display:none">
+                            <div class="section-title" style="color:#ffe14a">✨ TRASCENDENCIA OMEGA (REQUIERE MK. VII + SUPREMO)</div>
+                            <div class="shop-grid">
+                                <button class="shop-btn card" id="btn-transcend" style="--ac:#ffe14a" onclick="unlockTranscendence()"><span
+                                        class="ci">🌟</span><span class="cn">Trascender</span><span
+                                        class="desc-text">4º cañón, +110 daño, +150 vida, +críticos y vampirismo.</span><span
+                                        class="cc" id="cost-transcend">$3200</span></button>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="sh-panel">
@@ -1077,6 +1086,22 @@
                                 onclick="buyUpgrade('globalMagnet')"><span class="ci">🧲</span><span class="cn">Imán
                                     global</span><span class="desc-text">Atrae todos los créditos del mapa.</span><span
                                     class="cc" id="cost-globalMagnet">$500</span></button>
+                            <button class="shop-btn card" style="--ac:#ff8a4a" onclick="buyUpgrade('critChance')"><span
+                                    class="ci">🎯</span><span class="cn">Mira de precisión</span><span
+                                    class="desc-text" id="critChance-desc">+8% probabilidad de golpe crítico (x2
+                                    daño).</span><span class="cc" id="cost-critChance">$220</span></button>
+                            <button class="shop-btn card" style="--ac:#ff4d6a" onclick="buyUpgrade('lifesteal')"><span
+                                    class="ci">🩸</span><span class="cn">Núcleo vampírico</span><span
+                                    class="desc-text" id="lifesteal-desc">Cura el 3% del daño infligido como
+                                    vida.</span><span class="cc" id="cost-lifesteal">$320</span></button>
+                            <button class="shop-btn card" style="--ac:#3be3ff" onclick="buyUpgrade('armor')"><span
+                                    class="ci">🧱</span><span class="cn">Placas reactivas</span><span
+                                    class="desc-text" id="armor-desc">-5% de daño recibido.</span><span class="cc"
+                                    id="cost-armor">$260</span></button>
+                            <button class="shop-btn card" style="--ac:#10B981" onclick="buyUpgrade('droneDamage')"><span
+                                    class="ci">🛰️</span><span class="cn">Drones mejorados</span><span
+                                    class="desc-text">+8 de daño por dron de apoyo.</span><span class="cc"
+                                    id="cost-droneDamage">$150</span></button>
                         </div>
                     </div>
 
@@ -1235,7 +1260,7 @@
         document.addEventListener('click', e => { if (e.target.closest('.shop-btn,.action-btn,.weapon-btn,.tester-btn,.raid-btn,.sh-tab')) SFX.click(); });
 
         /* ===================== ESTADO DEL JUEGO ===================== */
-        const MAX_CANNONS = 3;
+        const MAX_CANNONS = 4, SUPREME_CANNONS = 3;
         let keys = {}, mousePos = { x: 0, y: 0 }, isShooting = false;
         let wave = 1, enemiesToSpawn = 0, enemiesAlive = 0, gold = 0, inShop = false, gameOver = false, raidActive = false;
         let raidTimeLeft = 300, maxTurretsAllowed = 1;
@@ -1249,8 +1274,10 @@
         let shockwaveKills = 0, isShockwaveReady = false;
         const SHOCKWAVE_MAX_KILLS = 12;
         let chassisLevel = 1, chassisCost = 200;
-        const chassisNames = ["Mk. I (Reconocimiento)", "Mk. II (Chasis Blindado)", "Mk. III (Vanguardia de Combate)", "Mk. IV (Fortaleza Móvil)", "Mk. V (Titán Alfa)"];
-        let selectedTankClass = null, selectedSubclass = null, isSupremeForm = false;
+        const MAX_CHASSIS = 7;
+        const chassisNames = ["Mk. I (Reconocimiento)", "Mk. II (Chasis Blindado)", "Mk. III (Vanguardia de Combate)", "Mk. IV (Fortaleza Móvil)", "Mk. V (Titán Alfa)", "Mk. VI (Exoesqueleto de Plasma)", "Mk. VII (Titán Omega)"];
+        let selectedTankClass = null, selectedSubclass = null, isSupremeForm = false, isTranscended = false;
+        let critChance = 0, lifestealPct = 0, armorPct = 0;
         let killsForFrenzy = 0, isFrenzyActive = false, frenzyTimer = 0;
         const FRENZY_DURATION = 6;
         function getRequiredKills() { return 15 + (wave - 1) * 6; }
@@ -1258,7 +1285,7 @@
         let mineCooldown = 4, mineTimer = 0, mineReady = true;
         let turretCooldown = 6, turretTimer = 0, turretReady = true;
         let activePowerUp = null, powerUpTimer = 0, activeShockwaves = [];
-        let costs = { damage: 75, fireRate: 85, speed: 65, heal: 50, maxHp: 90, turretLimit: 250, addDrone: 180, globalMagnet: 500, spikes: 180 };
+        let costs = { damage: 75, fireRate: 85, speed: 65, heal: 50, maxHp: 90, turretLimit: 250, addDrone: 180, globalMagnet: 500, spikes: 180, critChance: 220, lifesteal: 320, armor: 260, droneDamage: 150 };
         let biome = 'base', prevBiome = 'base', biomeFade = 1;
 
         const player = {
@@ -1558,6 +1585,17 @@
             boss_shenlong: { color: '#10B981', speed: 0.85, hp: 130, r: 160, gold: 2000, name: 'Shenlong Clásico de la Tierra' }
         };
 
+        function getPlayerPowerFactor() {
+            const dmgN = player.damage / 30, hpN = (player.maxHealth + player.maxShield) / 150;
+            const cannonN = 1 + (player.cannons - 1) * 0.3, chassisN = 1 + (chassisLevel - 1) * 0.1;
+            const droneN = 1 + player.droneCount * 0.07;
+            let classN = 1;
+            if (selectedTankClass) classN *= 1.12; if (selectedSubclass) classN *= 1.12;
+            if (isSupremeForm) classN *= 1.22; if (isTranscended) classN *= 1.3;
+            const p = (dmgN * 0.4 + hpN * 0.3 + cannonN * 0.15 + chassisN * 0.1 + droneN * 0.05) * classN;
+            return Math.max(0.6, p);
+        }
+
         function spawnEnemy(forcedType = null, cx = null, cy = null) {
             const sd = 850 + Math.random() * 200, sa = Math.random() * Math.PI * 2;
             const x = cx !== null ? cx : player.x + Math.cos(sa) * sd;
@@ -1565,10 +1603,15 @@
             let type = forcedType;
             if (!type) {
                 const r = Math.random();
-                type = r < 0.35 ? 'scout' : r < 0.65 ? 'shooter' : (r < 0.80 && wave >= 5) ? 'kamikaze' : r < 0.90 ? 'shieldGen' : 'tank';
+                type = r < 0.28 ? 'scout' : r < 0.50 ? 'shooter'
+                    : (r < 0.62 && wave >= 5) ? 'kamikaze' : r < 0.74 ? 'shieldGen'
+                        : r < 0.85 ? 'tank' : (r < 0.93 && wave >= 6) ? 'sniper'
+                            : (wave >= 9) ? 'splitter' : 'tank';
             }
+            const pf = getPlayerPowerFactor();
             let diff = 1 + rebirthCount * 0.45;
             if (wave >= 8) diff += (wave - 7) * 0.08;
+            diff *= (0.55 + 0.45 * pf);
             const hp = (22 + wave * 28) * diff;
             const e = {
                 x, y, type, health: hp, maxHealth: hp, speed: (2 + wave * 0.05) * (wave >= 8 ? 1.1 : 1), damage: (10 + wave * 1.5) * diff,
@@ -1581,7 +1624,15 @@
             else if (type === 'kamikaze') { e.color = '#FACC15'; e.speed *= 2.1; e.health = hp * 0.35; e.radius = 11; e.damage *= 1.8; e.goldValue = 10; }
             else if (type === 'shieldGen') { e.color = '#38BDF8'; e.speed *= 0.7; e.health = hp * 1.4; e.radius = 22; e.goldValue = 18; }
             else if (type === 'tank') { e.color = '#10B981'; e.speed *= 0.55; e.health = hp * 2.5; e.radius = 27; e.goldValue = 25; }
-            else if (BOSS_DEF[type]) { const d = BOSS_DEF[type]; e.color = d.color; e.speed = d.speed; e.health = hp * d.hp; e.radius = d.r; e.goldValue = d.gold; e.bossName = d.name; }
+            else if (type === 'sniper') { e.color = '#60A5FA'; e.speed *= 0.5; e.health = hp * 0.6; e.radius = 17; e.damage *= 2.4; e.goldValue = 20; }
+            else if (type === 'splitter') { e.color = '#F472B6'; e.speed *= 0.85; e.health = hp * 1.8; e.radius = 24; e.goldValue = 22; }
+            else if (BOSS_DEF[type]) {
+                const d = BOSS_DEF[type];
+                const cycle = Math.floor(wave / 10) - 1, loops = Math.floor(cycle / Object.keys(BOSS_DEF).length);
+                e.isElite = loops > 0; const eliteMult = 1 + loops * 0.35;
+                e.color = d.color; e.speed = d.speed * (1 + loops * 0.06); e.health = hp * d.hp * eliteMult; e.radius = d.r;
+                e.goldValue = Math.floor(d.gold * (1 + loops * 0.5)); e.bossName = (e.isElite ? '★ ÉLITE ★ ' : '') + d.name;
+            }
             else if (type.startsWith('minion_')) { e.color = '#CBD5E1'; e.speed = 3.0; e.health = hp * 0.3; e.radius = 12; e.damage = 18; e.goldValue = 4; }
 
             e.maxHealth = e.health;
@@ -1614,7 +1665,7 @@
             const camX = player.x - canvas.width / 2, camY = player.y - canvas.height / 2;
             const tx = mousePos.x + camX, ty = mousePos.y + camY;
             const base = Math.atan2(ty - player.y, tx - player.x);
-            const dm = 1 + rebirthUpgrades.branchesDmg * 0.2;
+            const dm = (1 + rebirthUpgrades.branchesDmg * 0.2) * (Math.random() < critChance ? 2 : 1);
 
             if (currentWeapon === 1) {
                 const n = Math.min(MAX_CANNONS, player.cannons), spread = 0.16, st = base - ((n - 1) * spread) / 2;
@@ -1734,6 +1785,8 @@
         /* ===================== CONTROL DE DAÑO Y OLEADAS (CORREGIDO) ===================== */
         function damagePlayer(dmg) {
             if (iFrameTimer > 0) return;
+            if (armorPct > 0) dmg *= (1 - armorPct);
+            if (selectedSubclass === 'Bastión Inamovible') dmg *= 0.75;
             iFrameTimer = 0.8; player.lastDamageTime = Date.now();
             if (player.shield > 0) { SFX.shieldHit(); player.shield -= dmg; if (player.shield < 0) { player.health += player.shield; player.shield = 0; } }
             else { SFX.playerHurt(); player.health -= dmg; damageFlash = 1; }
@@ -1774,11 +1827,13 @@
             $('wave-text').innerText = 'Oleada ' + wave + (wave % 10 === 0 ? ' · JEFE' : '');
             $('enemies-text').innerText = 'Enemigos restantes: ' + enemiesAlive;
             let ph = chassisNames[chassisLevel - 1];
-            if (isSupremeForm) ph = '⚡ OVERCLOCK ALFA SUPREMO'; else if (selectedSubclass) ph = selectedSubclass; else if (selectedTankClass) ph = 'Clase ' + selectedTankClass.toUpperCase();
+            if (isTranscended) ph = '✨ TRASCENDENCIA OMEGA'; else if (isSupremeForm) ph = '⚡ OVERCLOCK ALFA SUPREMO'; else if (selectedSubclass) ph = selectedSubclass; else if (selectedTankClass) ph = 'Clase ' + selectedTankClass.toUpperCase();
             $('evo-text').innerText = ph;
             $('evolution-tree-section').style.display = (chassisLevel >= 3 && !selectedTankClass) ? 'block' : 'none';
             $('subclass-section').style.display = (chassisLevel >= 4 && selectedTankClass && !selectedSubclass) ? 'block' : 'none';
             $('supreme-section').style.display = (chassisLevel >= 5 && selectedSubclass && !isSupremeForm) ? 'block' : 'none';
+            const trs = $('transcend-section');
+            if (trs) trs.style.display = (chassisLevel >= MAX_CHASSIS && isSupremeForm && !isTranscended) ? 'block' : 'none';
         }
 
         function updateBossBar() {
@@ -1912,6 +1967,10 @@
                     if (e.type === 'shooter') {
                         if (dist > 350) { e.x += Math.cos(ang) * e.speed; e.y += Math.sin(ang) * e.speed; }
                         if (Date.now() - e.lastShot > 1600) { e.lastShot = Date.now(); enemyBullets.push({ x: e.x, y: e.y, dx: Math.cos(ang) * 7.5, dy: Math.sin(ang) * 7.5, radius: 5, damage: 12 + wave, color: '#A855F7' }); }
+                    } else if (e.type === 'sniper') {
+                        if (dist < 600) { e.x -= Math.cos(ang) * e.speed; e.y -= Math.sin(ang) * e.speed; }
+                        else if (dist > 750) { e.x += Math.cos(ang) * e.speed; e.y += Math.sin(ang) * e.speed; }
+                        if (Date.now() - e.lastShot > 2600) { e.lastShot = Date.now(); enemyBullets.push({ x: e.x, y: e.y, dx: Math.cos(ang) * 13, dy: Math.sin(ang) * 13, radius: 6, damage: e.damage, color: '#60A5FA' }); }
                     } else if (e.type.startsWith('boss_')) {
                         e.animTick = (e.animTick || 0) + dt * 4;
                         const T = e.type, a = e.animTick;
@@ -1948,7 +2007,13 @@
                     for (let bi = arr.length - 1; bi >= 0; bi--) {
                         const b = arr[bi];
                         if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + b.radius) {
-                            if (!e.isShielded) { e.health -= b.damage; if (arr === playerBullets) applyElementalEffect(e); }
+                            if (!e.isShielded) {
+                                e.health -= b.damage;
+                                if (arr === playerBullets) {
+                                    applyElementalEffect(e);
+                                    if (lifestealPct > 0) player.health = Math.min(player.maxHealth, player.health + b.damage * lifestealPct);
+                                }
+                            }
                             if (Math.random() < 0.12) SFX.hit();
                             if (Math.random() < 0.5) particles.push(new Particle(b.x, b.y, e.isShielded ? '#38bdf8' : (col || e.color)));
                             if (!b.piercing) arr.splice(bi, 1);
@@ -1970,6 +2035,14 @@
                 e.isPhase2 = true; e.health = e.maxHealth * 1.5; e.maxHealth = e.health; e.speed *= 1.25;
                 triggerScreenShake(0.5); for (let i = 0; i < 40; i++) particles.push(new Particle(e.x, e.y, '#f59e0b'));
                 return;
+            }
+            if (e.type === 'splitter' && !e._split) {
+                e._split = true;
+                for (let i = 0; i < 2; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    spawnEnemy('minion_' + e.type, e.x + Math.cos(a) * 30, e.y + Math.sin(a) * 30);
+                    enemiesAlive++;
+                }
             }
             SFX.explosion(e.radius > 80); e._dying = true; enemiesAlive--; gold += e.goldValue;
             droppedCoins.push({ x: e.x, y: e.y, val: Math.floor(e.goldValue * 0.4) });
@@ -2010,14 +2083,18 @@
                 if (unlockedWeapons[w]) c.innerText = '✔ DESBLOQUEADA';
             }
             const cb = $('btn-upgrade-chassis');
-            if (chassisLevel < 5) { cb.disabled = gold < chassisCost; $('cost-chassis').innerText = '$' + chassisCost; $('chassis-next-desc').innerText = 'Siguiente nivel: ' + chassisNames[chassisLevel]; }
-            else { cb.disabled = true; $('cost-chassis').innerText = 'MÁXIMO'; $('chassis-next-desc').innerText = 'Chasis al nivel máximo (Mk. V)'; }
+            if (chassisLevel < MAX_CHASSIS) { cb.disabled = gold < chassisCost; $('cost-chassis').innerText = '$' + chassisCost; $('chassis-next-desc').innerText = 'Siguiente nivel: ' + chassisNames[chassisLevel]; }
+            else { cb.disabled = true; $('cost-chassis').innerText = 'MÁXIMO'; $('chassis-next-desc').innerText = 'Chasis al nivel máximo (Mk. VII)'; }
+            const tr = $('btn-transcend');
+            if (tr) tr.style.display = (chassisLevel >= MAX_CHASSIS && isSupremeForm) ? 'flex' : 'none';
         }
 
         function upgradeChassis() {
-            if (gold >= chassisCost && chassisLevel < 5) {
+            if (gold >= chassisCost && chassisLevel < MAX_CHASSIS) {
                 gold -= chassisCost; chassisLevel++;
                 player.radius += 3; player.maxHealth += 40; player.health += 40; player.maxShield += 20; player.shield += 20; player.speed += 0.3;
+                if (chassisLevel === 6) { player.damage += 20; player.maxHealth += 60; player.health += 60; }
+                if (chassisLevel === 7) { player.damage += 30; player.maxShield += 60; player.shield += 60; armorPct = Math.min(0.6, armorPct + 0.05); }
                 chassisCost = Math.floor(chassisCost * 1.8); refreshShop();
             }
         }
@@ -2050,7 +2127,17 @@
         }
 
         function unlockSupremeForm() {
-            if (gold >= 1500 && !isSupremeForm && chassisLevel >= 5) { gold -= 1500; isSupremeForm = true; player.cannons = MAX_CANNONS; player.damage += 70; player.speed += 1.2; refreshShop(); }
+            if (gold >= 1500 && !isSupremeForm && chassisLevel >= 5) { gold -= 1500; isSupremeForm = true; player.cannons = SUPREME_CANNONS; player.damage += 70; player.speed += 1.2; refreshShop(); }
+        }
+
+        function unlockTranscendence() {
+            if (gold >= 3200 && !isTranscended && chassisLevel >= MAX_CHASSIS && isSupremeForm) {
+                gold -= 3200; isTranscended = true;
+                player.cannons = MAX_CANNONS; player.damage += 110; player.maxHealth += 150; player.health += 150;
+                player.maxShield += 100; player.shield += 100; player.speed += 0.8;
+                lifestealPct = Math.min(0.35, lifestealPct + 0.08); critChance = Math.min(0.75, critChance + 0.1);
+                refreshShop();
+            }
         }
 
         function buyUpgrade(t) {
@@ -2066,6 +2153,10 @@
                 if (t === 'addDrone') player.droneCount++;
                 if (t === 'globalMagnet') hasGlobalMagnet = true;
                 if (t === 'spikes') { spikeLevel++; spikeDamage += 18; $('spikes-desc').innerText = 'Nivel ' + spikeLevel + ' · ' + spikeDamage + ' daño/seg'; }
+                if (t === 'critChance') { critChance = Math.min(0.75, critChance + 0.08); $('critChance-desc').innerText = Math.round(critChance * 100) + '% probabilidad de golpe crítico (x2 daño).'; }
+                if (t === 'lifesteal') { lifestealPct = Math.min(0.35, lifestealPct + 0.03); $('lifesteal-desc').innerText = 'Cura el ' + Math.round(lifestealPct * 100) + '% del daño infligido como vida.'; }
+                if (t === 'armor') { armorPct = Math.min(0.6, armorPct + 0.05); $('armor-desc').innerText = '-' + Math.round(armorPct * 100) + '% de daño recibido.'; }
+                if (t === 'droneDamage') player.droneDamage += 8;
                 costs[t] = Math.floor(costs[t] * 1.45);
             }
             if (t === 'globalMagnet') $('cost-globalMagnet').innerText = '✔ COMPRADO'; else if ($('cost-' + t)) $('cost-' + t).innerText = '$' + costs[t];
@@ -2086,12 +2177,16 @@
 
         function restartGame() {
             gameOver = false; wave = 1; gold = 0; killsForFrenzy = 0; isFrenzyActive = false; activePowerUp = null;
-            hasGlobalMagnet = false; selectedTankClass = null; selectedSubclass = null; isSupremeForm = false;
+            hasGlobalMagnet = false; selectedTankClass = null; selectedSubclass = null; isSupremeForm = false; isTranscended = false;
+            critChance = 0; lifestealPct = 0; armorPct = 0;
             spikeLevel = 0; spikeDamage = 0; chassisLevel = 1; chassisCost = 200; maxTurretsAllowed = 1;
             shockwaveKills = 0; isShockwaveReady = false; activeShockwaves = [];
-            costs = { damage: 75, fireRate: 85, speed: 65, heal: 50, maxHp: 90, turretLimit: 250, addDrone: 180, globalMagnet: 500, spikes: 180 };
+            costs = { damage: 75, fireRate: 85, speed: 65, heal: 50, maxHp: 90, turretLimit: 250, addDrone: 180, globalMagnet: 500, spikes: 180, critChance: 220, lifesteal: 320, armor: 260, droneDamage: 150 };
             for (const k in costs) { const el = $('cost-' + k); if (el) el.innerText = '$' + costs[k]; }
             $('spikes-desc').innerText = 'Daña a los enemigos que te tocan';
+            $('critChance-desc').innerText = '+8% probabilidad de golpe crítico (x2 daño).';
+            $('lifesteal-desc').innerText = 'Cura el 3% del daño infligido como vida.';
+            $('armor-desc').innerText = '-5% de daño recibido.';
             Object.assign(player, { health: 100, maxHealth: 100, shield: 50, maxShield: 50, damage: 30, fireRate: 220, speed: 4.2, cannons: 1, droneCount: 0, droneDamage: 10, radius: 24, x: 0, y: 0 });
             unlockedWeapons = { 1: true, 2: true, 3: true, 4: false, 5: false, 6: false, 7: false };
             for (let w = 4; w <= 7; w++) $('w-' + w).classList.add('locked');
@@ -2439,6 +2534,8 @@
             else if (T === 'kamikaze') { const p = 1 + Math.sin(Date.now() / 70) * .12; c.rotate(ang); c.beginPath(); c.moveTo(r * 1.4 * p, 0); c.lineTo(-r, -r); c.lineTo(-r * .3, 0); c.lineTo(-r, r); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, r * .25, 0, 7); c.fill(); }
             else if (T === 'shieldGen') { c.beginPath(); for (let i = 0; i < 6; i++) { const a = i * 1.0472 + Date.now() / 2500; i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.strokeStyle = 'rgba(56,189,248,.35)'; c.beginPath(); c.arc(0, 0, 200, 0, 7); c.stroke(); c.fillStyle = '#e0f2fe'; c.beginPath(); c.arc(0, 0, r * .3, 0, 7); c.fill(); }
             else if (T === 'tank') { c.beginPath(); for (let i = 0; i < 8; i++) { const a = i * .7854 + .39; i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.arc(0, 0, r * .55, 0, 7); c.fill(); c.rotate(ang); c.fillStyle = col; c.fillRect(0, -r * .14, r * 1.1, r * .28); }
+            else if (T === 'sniper') { c.rotate(ang); c.fillRect(-r * .6, -r * .35, r * 1.8, r * .7); c.strokeRect(-r * .6, -r * .35, r * 1.8, r * .7); c.fillStyle = '#1b2a4a'; c.fillRect(r * .9, -r * .08, r * .9, r * .16); }
+            else if (T === 'splitter') { c.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - Math.PI / 2; i ? c.lineTo(Math.cos(a) * r, Math.sin(a) * r) : c.moveTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.arc(0, 0, r * .4, 0, 7); c.fill(); }
             else { c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(-r * .25, -r * .25, r * .35, 0, 7); c.fill(); }
             c.restore();
         }
